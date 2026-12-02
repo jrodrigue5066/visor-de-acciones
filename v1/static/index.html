@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Visor de acciones — Zura Bio y favoritos</title>
+  <meta name="description" content="Consulta el precio, el histórico, las noticias y tus favoritos. Zura Bio (ZURA) viene abierta por defecto.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <img class="mark" src="favicon.svg" width="40" height="40" alt="">
+      <div>
+        <p class="eyebrow">Versión 1 · datos vía Yahoo Finance</p>
+        <p class="brand-name">Visor de acciones</p>
+      </div>
+    </div>
+    <form class="search" id="form-buscar" role="search">
+      <label class="search-label" for="buscar">Buscar acción</label>
+      <div class="search-row">
+        <input id="buscar" name="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Símbolo o nombre, por ejemplo ZURA" maxlength="40" required>
+        <button type="submit">Buscar</button>
+      </div>
+      <ul class="search-results" id="resultados" hidden></ul>
+    </form>
+    <p class="sync" id="sincronizacion">Cargando cotización…</p>
+  </header>
+
+  <div class="layout">
+    <aside class="panel favorites" aria-labelledby="titulo-favoritos">
+      <div class="panel-head">
+        <h2 id="titulo-favoritos">Favoritos</h2>
+        <button type="button" id="guardar-favorito" aria-pressed="false">Guardar</button>
+      </div>
+      <ul class="favorite-list" id="lista-favoritos"></ul>
+      <p class="hint">Se guardan solo en este navegador.</p>
+    </aside>
+
+    <main id="contenido">
+      <p class="banner" id="aviso" hidden></p>
+
+      <article class="panel quote" aria-labelledby="titulo-simbolo">
+        <header class="quote-head">
+          <div>
+            <h1 id="titulo-simbolo">ZURA</h1>
+            <p class="company" id="nombre-empresa">Zura Bio Limited</p>
+          </div>
+          <div class="price-block">
+            <p class="price" id="precio" aria-live="polite">—</p>
+            <p class="change" id="variacion">—</p>
+          </div>
+        </header>
+
+        <section aria-labelledby="titulo-grafica">
+          <div class="section-head">
+            <h2 id="titulo-grafica">Histórico</h2>
+            <div class="ranges" role="group" aria-label="Rango temporal">
+              <button type="button" data-range="1d">1D</button>
+              <button type="button" data-range="5d">5D</button>
+              <button type="button" data-range="1mo">1M</button>
+              <button type="button" data-range="3mo">3M</button>
+              <button type="button" data-range="6mo" aria-pressed="true">6M</button>
+              <button type="button" data-range="1y">1A</button>
+              <button type="button" data-range="5y">5A</button>
+              <button type="button" data-range="max">Máx</button>
+            </div>
+          </div>
+          <div class="chart-frame">
+            <div id="grafica" role="img" aria-label="Gráfica de precio de la acción seleccionada"></div>
+            <p class="chart-empty" id="grafica-vacia" hidden>No hay velas para este rango.</p>
+          </div>
+          <details class="history-table">
+            <summary>Ver el histórico en tabla</summary>
+            <div class="table-wrap">
+              <table>
+                <caption id="caption-tabla">Últimas sesiones visibles</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Fecha</th>
+                    <th scope="col">Apertura</th>
+                    <th scope="col">Máximo</th>
+                    <th scope="col">Mínimo</th>
+                    <th scope="col">Cierre</th>
+                    <th scope="col">Volumen</th>
+                  </tr>
+                </thead>
+                <tbody id="cuerpo-tabla"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+
+        <section aria-labelledby="titulo-datos">
+          <h2 id="titulo-datos">Datos de la sesión</h2>
+          <dl class="stats" id="estadisticas"></dl>
+        </section>
+
+        <section aria-labelledby="titulo-noticias">
+          <h2 id="titulo-noticias">Noticias</h2>
+          <p class="hint" id="nota-noticias" hidden>Traducción automática. El enlace abre la fuente original.</p>
+          <ul class="news" id="noticias"></ul>
+        </section>
+      </article>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <p>Fuente: Yahoo Finance, endpoint público no oficial. La cotización puede ir con retraso y el servicio puede cambiar sin aviso. Esto no es asesoramiento de inversión.</p>
+  </footer>
+
+  <script src="vendor/lightweight-charts.standalone.production.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
