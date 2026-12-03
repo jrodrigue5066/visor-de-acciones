@@ -90,12 +90,38 @@ function attemptSignal(parent, timeoutMs) {
   };
 }
 
+function wait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+      return;
+    }
+    const timer = setTimeout(finish, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      finish(false);
+    };
+    function finish(ok = true) {
+      signal?.removeEventListener("abort", onAbort);
+      if (ok) resolve();
+      else reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 async function proxied(url, signal, asText = false) {
-  for (const build of PROXIES) {
-    const attempt = attemptSignal(signal, 8000);
+  const attempts = [PROXIES[0], PROXIES[0], PROXIES[1], PROXIES[0]];
+  let limited = 0;
+  for (let index = 0; index < attempts.length; index += 1) {
+    if (index > 0) await wait(700 * index, signal);
+    const attempt = attemptSignal(signal, 12000);
     try {
-      const response = await fetch(build(url), { signal: attempt.signal });
-      if (response.status === 429 || response.status >= 500) continue;
+      const response = await fetch(attempts[index](url), { signal: attempt.signal });
+      if (response.status === 429 || response.status >= 500) {
+        limited += 1;
+        continue;
+      }
       if (!response.ok) continue;
       return asText ? await response.text() : await response.json();
     } catch (error) {
@@ -104,7 +130,10 @@ async function proxied(url, signal, asText = false) {
       attempt.finish();
     }
   }
-  throw new Error("No se pudieron leer los datos.");
+  if (limited) {
+    throw new Error("No se pudieron leer los datos: el servicio está saturado. Recarga la página en unos segundos.");
+  }
+  throw new Error("No se pudieron leer los datos. Si usas un bloqueador, permite proxy.cors.dev y recarga.");
 }
 
 function chartUrl(symbol, params) {
