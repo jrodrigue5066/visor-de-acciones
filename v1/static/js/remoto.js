@@ -1,4 +1,7 @@
-const PROXY = "https://proxy.cors.dev/";
+const PROXIES = [
+  (target) => `https://proxy.cors.dev/?url=${encodeURIComponent(target)}`,
+  (target) => `https://api.cors.lol/?url=${encodeURIComponent(target)}`,
+];
 const translationCache = new Map();
 const RANGES = {
   "1d": ["1d", "5m"],
@@ -70,10 +73,38 @@ function marketSession(timeZone) {
   return ["cerrado", "Mercado cerrado", sessionDate];
 }
 
+function attemptSignal(parent, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onAbort = () => controller.abort();
+  if (parent) {
+    if (parent.aborted) controller.abort();
+    else parent.addEventListener("abort", onAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    finish() {
+      clearTimeout(timer);
+      parent?.removeEventListener("abort", onAbort);
+    },
+  };
+}
+
 async function proxied(url, signal, asText = false) {
-  const response = await fetch(PROXY + url, { signal });
-  if (!response.ok) throw new Error("No se pudieron leer los datos.");
-  return asText ? response.text() : response.json();
+  for (const build of PROXIES) {
+    const attempt = attemptSignal(signal, 8000);
+    try {
+      const response = await fetch(build(url), { signal: attempt.signal });
+      if (response.status === 429 || response.status >= 500) continue;
+      if (!response.ok) continue;
+      return asText ? await response.text() : await response.json();
+    } catch (error) {
+      if (signal?.aborted) throw error;
+    } finally {
+      attempt.finish();
+    }
+  }
+  throw new Error("No se pudieron leer los datos.");
 }
 
 function chartUrl(symbol, params) {
@@ -254,7 +285,13 @@ async function translate(texts, signal) {
       q: chunk.map(([, text]) => text).join("\n"),
     })}`;
     try {
-      const response = await fetch(url, { signal });
+      const attempt = attemptSignal(signal, 8000);
+      let response;
+      try {
+        response = await fetch(url, { signal: attempt.signal });
+      } finally {
+        attempt.finish();
+      }
       if (!response.ok) continue;
       const data = await response.json();
       const merged = (data[0] || []).map((part) => part?.[0] || "").join("");
@@ -266,8 +303,8 @@ async function translate(texts, signal) {
         output[index] = line;
         changed = changed || line !== original;
       });
-    } catch {
-      /* Si la traducción falla, se conserva el texto original. */
+    } catch (error) {
+      if (signal?.aborted) throw error;
     }
   }
   return [output, changed];
