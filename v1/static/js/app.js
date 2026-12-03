@@ -1,4 +1,4 @@
-import { alojado, obtenerRemoto } from "./remoto.js";
+import { alojado, obtenerRemoto } from "./remoto.js?v=3";
 
 const STORAGE_KEY = "visor-acciones-favoritos-v1";
 const PRICE_MS = 15_000;
