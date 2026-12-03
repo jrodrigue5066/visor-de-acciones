@@ -1,4 +1,5 @@
 const PROXY = "https://proxy.cors.dev/";
+const translationCache = new Map();
 const RANGES = {
   "1d": ["1d", "5m"],
   "5d": ["5d", "15m"],
@@ -117,7 +118,7 @@ function barsFrom(result, intraday) {
   return { meta, bars, timezone };
 }
 
-async function quote(symbol, rangeKey) {
+async function quote(symbol, rangeKey, signal) {
   const pair = RANGES[rangeKey];
   if (!pair) throw new Error("Rango no admitido.");
   const [yahooRange, interval] = pair;
@@ -128,7 +129,7 @@ async function quote(symbol, rangeKey) {
     includePrePost: "false",
     events: "div|split",
   });
-  const result = readChart(await proxied(chartUrl(symbol, params)));
+  const result = readChart(await proxied(chartUrl(symbol, params), signal));
   const { meta, bars, timezone } = barsFrom(result, intraday);
   const price = meta.regularMarketPrice;
   let changePercent = meta.regularMarketChangePercent;
@@ -164,9 +165,9 @@ async function quote(symbol, rangeKey) {
   };
 }
 
-async function price(symbol) {
+async function price(symbol, signal) {
   const params = new URLSearchParams({ range: "1d", interval: "1m", includePrePost: "true" });
-  const result = readChart(await proxied(chartUrl(symbol, params)));
+  const result = readChart(await proxied(chartUrl(symbol, params), signal));
   const { meta, bars, timezone } = barsFrom(result, true);
   const [session, sessionLabel, sessionDate] = marketSession(timezone);
   const bar = bars.at(-1) || null;
@@ -215,9 +216,9 @@ async function price(symbol) {
   };
 }
 
-async function search(text) {
+async function search(text, signal) {
   const url = `https://query1.finance.yahoo.com/v1/finance/search?${new URLSearchParams({ q: text, quotesCount: "10", newsCount: "0" })}`;
-  const payload = await proxied(url);
+  const payload = await proxied(url, signal);
   const results = [];
   for (const item of payload.quotes || []) {
     if (item.quoteType !== "EQUITY") continue;
@@ -237,10 +238,12 @@ function clean(value, limit = 280) {
   return text.length > limit ? `${text.slice(0, limit - 1).trim()}…` : text;
 }
 
-async function translate(texts) {
-  const output = [...texts];
-  let changed = false;
-  const pending = texts.map((text, index) => [index, text]).filter(([, text]) => text.trim());
+async function translate(texts, signal) {
+  const output = texts.map((text) => translationCache.get(text) ?? text);
+  let changed = output.some((text, index) => text !== texts[index]);
+  const pending = texts
+    .map((text, index) => [index, text])
+    .filter(([, text]) => text.trim() && !translationCache.has(text));
   for (let start = 0; start < pending.length; start += 6) {
     const chunk = pending.slice(start, start + 6);
     const url = `https://translate.googleapis.com/translate_a/single?${new URLSearchParams({
@@ -251,13 +254,17 @@ async function translate(texts) {
       q: chunk.map(([, text]) => text).join("\n"),
     })}`;
     try {
-      const data = await proxied(url);
+      const response = await fetch(url, { signal });
+      if (!response.ok) continue;
+      const data = await response.json();
       const merged = (data[0] || []).map((part) => part?.[0] || "").join("");
       const lines = merged.split("\n").map((line) => line.trim());
       if (lines.length !== chunk.length) continue;
       chunk.forEach(([index, original], position) => {
-        output[index] = lines[position] || original;
-        changed = changed || output[index] !== original;
+        const line = lines[position] || original;
+        translationCache.set(original, line);
+        output[index] = line;
+        changed = changed || line !== original;
       });
     } catch {
       /* Si la traducción falla, se conserva el texto original. */
@@ -266,9 +273,9 @@ async function translate(texts) {
   return [output, changed];
 }
 
-async function news(symbol) {
+async function news(symbol, signal) {
   const url = `https://feeds.finance.yahoo.com/rss/2.0/headline?${new URLSearchParams({ s: symbol, region: "US", lang: "en-US" })}`;
-  const xml = await proxied(url, undefined, true);
+  const xml = await proxied(url, signal, true);
   const document = new DOMParser().parseFromString(xml, "text/xml");
   const articles = [];
   for (const item of document.querySelectorAll("item")) {
@@ -286,7 +293,7 @@ async function news(symbol) {
     if (articles.length === 12) break;
   }
   const flat = articles.flatMap((article) => [article.title, article.summary]);
-  const [translated, changed] = await translate(flat);
+  const [translated, changed] = await translate(flat, signal);
   articles.forEach((article, index) => {
     article.title = translated[index * 2] || article.title;
     article.summary = translated[index * 2 + 1] || "";
@@ -298,13 +305,13 @@ export async function obtenerRemoto(url, signal) {
   const parsed = new URL(url, location.origin);
   const symbol = (parsed.searchParams.get("symbol") || "ZURA").toUpperCase();
   if (!/^[A-Z0-9.^=-]{1,16}$/.test(symbol)) throw new Error("Símbolo no válido.");
-  if (parsed.pathname.endsWith("/quote")) return quote(symbol, parsed.searchParams.get("range") || "6mo");
-  if (parsed.pathname.endsWith("/price")) return price(symbol);
+  if (parsed.pathname.endsWith("/quote")) return quote(symbol, parsed.searchParams.get("range") || "6mo", signal);
+  if (parsed.pathname.endsWith("/price")) return price(symbol, signal);
   if (parsed.pathname.endsWith("/search")) {
     const text = (parsed.searchParams.get("q") || "").trim();
     if (!text || text.length > 40) throw new Error("Escribe entre 1 y 40 caracteres.");
-    return search(text);
+    return search(text, signal);
   }
-  if (parsed.pathname.endsWith("/news")) return news(symbol);
+  if (parsed.pathname.endsWith("/news")) return news(symbol, signal);
   throw new Error("Ruta no encontrada.");
 }
