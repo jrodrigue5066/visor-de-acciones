@@ -7,7 +7,7 @@
   <title>Visor de acciones — Zura Bio y favoritos</title>
   <meta name="description" content="Consulta el precio, el histórico, las noticias y tus favoritos. Zura Bio (ZURA) viene abierta por defecto.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=4">
 </head>
 <body>
   <a class="skip-link" href="#contenido">Saltar al contenido</a>
@@ -59,7 +59,12 @@
         <section aria-labelledby="titulo-grafica">
           <div class="section-head">
             <h2 id="titulo-grafica">Histórico</h2>
-            <div class="ranges" role="group" aria-label="Rango temporal">
+            <div class="chart-controls">
+              <div class="ranges" role="group" aria-label="Tipo de gráfica">
+                <button type="button" data-chart="velas" aria-pressed="true">Velas</button>
+                <button type="button" data-chart="linea" aria-pressed="false">Línea</button>
+              </div>
+              <div class="ranges" role="group" aria-label="Rango temporal">
               <button type="button" data-range="1d">1D</button>
               <button type="button" data-range="5d">5D</button>
               <button type="button" data-range="1mo">1M</button>
@@ -67,12 +72,13 @@
               <button type="button" data-range="6mo" aria-pressed="true">6M</button>
               <button type="button" data-range="1y">1A</button>
               <button type="button" data-range="5y">5A</button>
-              <button type="button" data-range="max">Máx</button>
+                <button type="button" data-range="max">Máx</button>
+              </div>
             </div>
           </div>
           <div class="chart-frame">
             <div id="grafica" role="img" aria-label="Gráfica de precio de la acción seleccionada"></div>
-            <p class="chart-empty" id="grafica-vacia" hidden>No hay velas para este rango.</p>
+            <p class="chart-empty" id="grafica-vacia" hidden>No hay datos para este rango.</p>
           </div>
           <details class="history-table">
             <summary>Ver el histórico en tabla</summary>
@@ -113,7 +119,7 @@
     <p>Fuente: Yahoo Finance, endpoint público no oficial. La cotización puede ir con retraso y el servicio puede cambiar sin aviso. Esto no es asesoramiento de inversión.</p>
   </footer>
 
-  <script src="vendor/lightweight-charts.standalone.production.js?v=3"></script>
-  <script type="module" src="js/app.js?v=3"></script>
+  <script src="vendor/lightweight-charts.standalone.production.js?v=4"></script>
+  <script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>

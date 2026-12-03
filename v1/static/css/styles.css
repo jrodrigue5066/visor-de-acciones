@@ -389,6 +389,14 @@
     }
   }
 
+  .chart-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .ranges {
     display: flex;
     gap: 0.35rem;

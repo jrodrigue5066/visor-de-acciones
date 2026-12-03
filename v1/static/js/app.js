@@ -1,6 +1,7 @@
-import { alojado, obtenerRemoto } from "./remoto.js?v=3";
+import { alojado, obtenerRemoto } from "./remoto.js?v=4";
 
 const STORAGE_KEY = "visor-acciones-favoritos-v1";
+const CHART_KEY = "visor-acciones-grafica-v1";
 const PRICE_MS = 15_000;
 const NEWS_MS = 60_000;
 const DEFAULT_SYMBOL = "ZURA";
@@ -35,7 +36,9 @@ const state = {
   favorites: readFavorites(),
   chart: null,
   candle: null,
+  line: null,
   volume: null,
+  chartStyle: readChartStyle(),
   lastQuote: null,
   lastPrice: null,
   newsUrls: [],
@@ -47,6 +50,14 @@ const state = {
   newsAbort: null,
   searchAbort: null,
 };
+
+function readChartStyle() {
+  try {
+    return localStorage.getItem(CHART_KEY) === "linea" ? "linea" : "velas";
+  } catch {
+    return "velas";
+  }
+}
 
 function readFavorites() {
   try {
@@ -149,6 +160,12 @@ function ensureChart() {
     wickUpColor: "#3dbe7a",
     wickDownColor: "#e15b64",
   });
+  state.line = state.chart.addLineSeries({
+    color: "#8eb7dc",
+    lineWidth: 2,
+    priceLineVisible: false,
+    lastValueVisible: false,
+  });
   state.volume = state.chart.addHistogramSeries({
     priceFormat: { type: "volume" },
     priceScaleId: "volume",
@@ -160,14 +177,42 @@ function ensureChart() {
   state.candle.priceScale().applyOptions({
     scaleMargins: { top: 0.08, bottom: 0.22 },
   });
+  state.line.priceScale().applyOptions({
+    scaleMargins: { top: 0.08, bottom: 0.22 },
+  });
+}
+
+function paintChartStyle() {
+  for (const button of document.querySelectorAll("[data-chart]")) {
+    button.setAttribute("aria-pressed", button.dataset.chart === state.chartStyle ? "true" : "false");
+  }
+}
+
+function setChartStyle(style) {
+  state.chartStyle = style === "linea" ? "linea" : "velas";
+  try {
+    localStorage.setItem(CHART_KEY, state.chartStyle);
+  } catch {
+    /* El tipo de gráfica se mantiene solo en esta visita. */
+  }
+  paintChartStyle();
+  if (state.lastQuote) paintChart(state.lastQuote);
 }
 
 function paintChart(quote) {
   ensureChart();
   if (!state.chart) return;
+  const asLine = state.chartStyle === "linea";
   state.candle.applyOptions({
+    visible: !asLine,
+    priceLineVisible: !asLine,
     upColor: "#3dbe7a",
     downColor: "#e15b64",
+  });
+  state.line.applyOptions({
+    visible: asLine,
+    priceLineVisible: asLine,
+    lastValueVisible: asLine,
   });
   state.chart.applyOptions({
     timeScale: { timeVisible: Boolean(quote.intraday), secondsVisible: false },
@@ -179,19 +224,22 @@ function paintChart(quote) {
     low: bar.low,
     close: bar.close,
   }));
+  const line = quote.bars.map((bar) => ({ time: bar.time, value: bar.close }));
   const volumes = quote.bars.map((bar) => ({
     time: bar.time,
     value: bar.volume || 0,
     color: bar.close >= bar.open ? "rgba(61,190,122,0.45)" : "rgba(225,91,100,0.45)",
   }));
   state.candle.setData(candles);
+  state.line.setData(line);
   state.volume.setData(volumes);
   state.chart.timeScale().fitContent();
   nodes.emptyChart.hidden = candles.length > 0;
+  const kind = asLine ? "en línea" : "en velas";
   nodes.chart.setAttribute(
     "aria-label",
     candles.length
-      ? `Gráfica de ${quote.symbol}, ${candles.length} velas, último cierre ${money(quote.price, quote.currency, quote.priceHint)}`
+      ? `Gráfica de ${quote.symbol} ${kind}, ${candles.length} puntos, último cierre ${money(quote.price, quote.currency, quote.priceHint)}`
       : `Gráfica de ${quote.symbol} sin datos en este rango`,
   );
 }
@@ -268,7 +316,7 @@ function variationText(change, changePercent, currency, hint) {
 }
 
 function applyLiveBar(live) {
-  if (!state.candle || !state.lastQuote?.bars?.length || live.price === null || live.price === undefined) return;
+  if (!state.candle || !state.line || !state.lastQuote?.bars?.length || live.price === null || live.price === undefined) return;
   const last = state.lastQuote.bars.at(-1);
   try {
     if (state.lastQuote.intraday) {
@@ -281,6 +329,7 @@ function applyLiveBar(live) {
         close: live.price,
       };
       state.candle.update(candle);
+      state.line.update({ time: candle.time, value: candle.close });
       state.volume?.update({
         time: candle.time,
         value: live.bar.volume || 0,
@@ -295,6 +344,7 @@ function applyLiveBar(live) {
     const low = Math.min(sameDay ? last.low : live.price, live.dayLow ?? live.price, live.price);
     const candle = { time: live.sessionDate, open, high, low, close: live.price };
     state.candle.update(candle);
+    state.line.update({ time: candle.time, value: candle.close });
     if (sameDay) Object.assign(last, candle);
     else state.lastQuote.bars.push({ ...candle, volume: live.volume || 0 });
   } catch {
@@ -581,6 +631,11 @@ nodes.query.addEventListener("input", () => {
 });
 
 document.addEventListener("click", (event) => {
+  const chartStyle = event.target.closest("[data-chart]");
+  if (chartStyle) {
+    setChartStyle(chartStyle.dataset.chart);
+    return;
+  }
   const range = event.target.closest("[data-range]");
   if (range) {
     setRange(range.dataset.range);
@@ -617,5 +672,6 @@ document.addEventListener("visibilitychange", () => {
 });
 
 paintFavorites();
+paintChartStyle();
 loadSymbol(DEFAULT_SYMBOL, "Zura Bio Limited");
 startRefresh();
